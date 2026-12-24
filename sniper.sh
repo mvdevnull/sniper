@@ -361,7 +361,7 @@ fi
 
 
 echo "==========Phase 5 Eyewitness & Gowitness Web Thumbnail Scans ================"
-read -p "(?) Do you want to create thumbnails on ports (80,443,8000,8080,8443) with 'eyewitness' , 'gowitness' and 'dirb+gowitness' 404 blank pages ?(y/N)" yn
+read -p "(?) Do you want to create thumbnails on web ports (80,443,8000,8080,8443 + any MSF 'http' service) with 'eyewitness' , 'gowitness' and 'dirb+gowitness' 404 blank pages ?(y/N)" yn
 
 case $yn in
 	[Yy]* ) echo "(OK) Starting - Eyewitness Scan..."
@@ -370,12 +370,19 @@ case $yn in
 			/usr/bin/sudo -u postgres $EYEWITNESS --resume ./eyewitness/ew.db    			
 		else
 			/bin/cp $CONF/msf_default.rc /tmp/sniper-eye.msf.rc
+			rm -f /tmp/sniper.eyewitness.txt /tmp/sniper.eyewitness.s.txt
+			#Common web ports (safety net) + any service MSF identifies as http/https (name or banner)
 			echo "services -p 80,443,8000,8080,8443 -u -o /tmp/sniper.eyewitness.txt"  >> /tmp/sniper-eye.msf.rc
+			echo "services -S http -u -o /tmp/sniper.eyewitness.s.txt"  >> /tmp/sniper-eye.msf.rc
 			echo "quit -y" >> /tmp/sniper-eye.msf.rc
 			$MSFBIN -r /tmp/sniper-eye.msf.rc
 			rm /tmp/sniper-eye.msf.rc
-			tail -n +2 /tmp/sniper.eyewitness.txt | cut -d "\"" -f2-4 | grep -v address | sed 's/\",\"/\:/g' > /tmp/sniper.eyewitness.b.txt
-			rm /tmp/sniper.eyewitness.txt
+			#Merge both lists -> host:port, drop RPC-over-HTTP (ncacn_http) false positives, dedupe
+			for f in /tmp/sniper.eyewitness.txt /tmp/sniper.eyewitness.s.txt; do
+				[ -f "$f" ] && tail -n +2 "$f"
+			done | grep -v ncacn_http | cut -d "\"" -f2-4 | grep -v address | sed 's/\",\"/\:/g' | sort -u > /tmp/sniper.eyewitness.b.txt
+			rm -f /tmp/sniper.eyewitness.txt /tmp/sniper.eyewitness.s.txt
+			echo "(OK) - Found $(wc -l < /tmp/sniper.eyewitness.b.txt) web targets for eyewitness/gowitness"
 			chmod o+w .
 	  		/usr/bin/sudo -u postgres $EYEWITNESS -f /tmp/sniper.eyewitness.b.txt --no-prompt --max-retries 0 --web --timeout 5 --threads 20 -d eyewitness
 	  		/usr/bin/sudo -u postgres $GOWITNESS scan file -f /tmp/sniper.eyewitness.b.txt --write-db -D --log-scan-errors
