@@ -706,6 +706,32 @@ else:
 	pass
 
 
+#UNKNOWN HOSTS with port 9100 (raw print / JetDirect) - offer to label as 'Unknown Printer'
+cur.execute("""SELECT DISTINCT H.address FROM hosts H, services S
+WHERE H.os_name = 'Unknown' AND S.port = 9100 AND S.proto = 'tcp' AND S.state = 'open' AND S.host_id = H.id
+ORDER BY 1""")
+rows = cur.fetchall()
+if rows:
+	for row in rows:
+		print("\t", row[0])
+	print(f"Found {len(rows)} Unknown OS hosts above with tcp/9100 open - label them as 'Unknown Printer'? (y/N)")
+	yes = set(['yes','y'])
+	no = set(['no','n',''])
+
+	choice = input().lower()
+	if choice in yes:
+		cur.execute("""UPDATE hosts SET os_name = 'Unknown Printer', purpose = 'printer'
+		WHERE os_name = 'Unknown' AND id IN (SELECT host_id FROM services WHERE port = 9100 AND proto = 'tcp' AND state = 'open')""")
+		conn.commit()
+		print(f"Ok - labeled {cur.rowcount} hosts as 'Unknown Printer'")
+	elif choice in no:
+		pass
+	else:
+		print("Please respond with 'yes' or 'no'")
+else:
+	pass
+
+
 #UNKNOWN HOSTS - manual review
 cur.execute("""select h.address, s.port, s.name, s.info from hosts h FULL join services s on h.id = s.host_id where (h.os_name = 'Unknown' and s.info <> '')""")
 rows = cur.fetchall()
