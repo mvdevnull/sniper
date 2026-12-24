@@ -282,9 +282,9 @@ else
             run_msf_commands \
 				"use auxiliary/scanner/smb/smb_version" \
 				"services -p 445 -R" \
-				"set SMBDomain = $domain" \
-				"set SMBUser = $user" \
-				"set SMBPass = $pass" \
+				"set SMBDomain $domain" \
+				"set SMBUser $user" \
+				"set SMBPass $pass" \
 				"run" 
             run_msf_commands \
 				"use auxiliary/scanner/netbios/nbname" \
