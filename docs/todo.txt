@@ -78,8 +78,6 @@ This code and ideas are in the MAGIC CVE section of sniper.sh and within cve_upd
 ----------------
 sniper.py
 --------------
--)add to .py script (at end)  the question to auto assign unknown OS with port 9100 to "Unknown Printer"
--)fix sniper_id.py  (python2 -> python3)
 
 LOGIC BUG:
 
