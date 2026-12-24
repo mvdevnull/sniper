@@ -365,7 +365,8 @@ read -p "(?) Do you want to create thumbnails on web ports (80,443,8000,8080,844
 
 case $yn in
 	[Yy]* ) echo "(OK) Starting - Eyewitness Scan..."
-                if test -f "./eyewitness/ew.db"; then 
+                #ew.db is never deleted by eyewitness, report.html is only written when a run finishes - so ew.db without report.html = interrupted scan
+                if test -f "./eyewitness/ew.db" && ! test -f "./eyewitness/report.html"; then
 	 		echo "(OK) - Found unfinished scan - resuming.. "
 			/usr/bin/sudo -u postgres $EYEWITNESS --resume ./eyewitness/ew.db    			
 		else
