@@ -292,7 +292,7 @@ else
 				"run" 
             run_msf_commands \
 				"use auxiliary/scanner/netbios/nbname" \
-				"services -u -p 137 -R" \
+				"services -u -p 139,445 -R" \
 				"run"
    			#RPC mapper seemed to muddy waters give too many ports that were more likely internal than external
 			#echo "use auxiliary/scanner/dcerpc/endpoint_mapper" >> $CONF/msf.rc;
@@ -336,7 +336,7 @@ else
                         for p in $SVPORTS; do
                                 n=$((n+1))
                                 awk -v p="$p" '$2 == p {print $1}' $SVDIR/todo.txt > $SVDIR/port_$p.txt
-                                echo "db_nmap -sV -Pn -n -T5 --disable-arp-ping --max-rtt-timeout 300ms --version-intensity 6 --host-timeout 11s --script-timeout 10s -iL $SVDIR/port_$p.txt -p $p" >> $CONF/msf.rc
+                                echo "db_nmap -sV -Pn -n -T5 --disable-arp-ping --max-rtt-timeout 300ms --version-intensity 6 --host-timeout 20s --script-timeout 10s -iL $SVDIR/port_$p.txt -p $p" >> $CONF/msf.rc
                                 #msfconsole passes unknown commands (echo) to the shell - progress line
                                 echo "echo OK - Version -sV Scan - port $p done - $n of $SVTOTAL ports" >> $CONF/msf.rc
                         done
@@ -382,13 +382,38 @@ case $yn in
 				[ -f "$f" ] && tail -n +2 "$f"
 			done | grep -v ncacn_http | cut -d "\"" -f2-4 | grep -v address | sed 's/\",\"/\:/g' | sort -u > /tmp/sniper.eyewitness.b.txt
 			rm -f /tmp/sniper.eyewitness.txt /tmp/sniper.eyewitness.s.txt
-			echo "(OK) - Found $(wc -l < /tmp/sniper.eyewitness.b.txt) web targets for eyewitness/gowitness"
+			IPTARGETS=$(wc -l < /tmp/sniper.eyewitness.b.txt)
+			#Hostname targets: some sites only show their real front page when asked by name (Host header / TLS SNI), not by IP.
+			#So ALSO screenshot name:port next to IP:port (IP stays too - default site can differ, and eyewitness_rules match on IP).
+			#Names come from MSF hosts.name + reverse DNS, and a name is only used if it resolves back to the SAME IP (keeps us in scope).
+			rm -f /tmp/sniper.names.txt /tmp/sniper.hostnames.txt
+			/usr/bin/sudo -u postgres psql -d $DB -At -F ' ' -c "SELECT address, name FROM hosts WHERE name IS NOT NULL AND name <> ''" > /tmp/sniper.msfnames.txt
+			for ip in $(cut -d: -f1 /tmp/sniper.eyewitness.b.txt | sort -u); do
+				{ awk -v ip="$ip" '$1 == ip {print $2}' /tmp/sniper.msfnames.txt
+				  getent hosts "$ip" | awk '{for (i=2; i<=NF; i++) print $i}'
+				} | tr 'A-Z' 'a-z' | sort -u | while read -r name; do
+					[ -z "$name" ] || [ "$name" = "$ip" ] && continue
+					if getent ahostsv4 "$name" | awk '{print $1}' | grep -qxF "$ip"; then
+						echo "(OK) - Hostname $name -> $ip (forward-confirmed)"
+						echo "$ip $name" >> /tmp/sniper.names.txt
+					fi
+				done
+			done
+			if [ -s /tmp/sniper.names.txt ]; then
+				#for every IP:port, add name:port for each confirmed name of that IP
+				awk 'NR==FNR {names[$1]=names[$1] " " $2; next}
+				     {split($0, a, ":"); if (a[1] in names) {n=split(names[a[1]], list, " "); for (i=1; i<=n; i++) print list[i] ":" a[2]}}' \
+				     /tmp/sniper.names.txt /tmp/sniper.eyewitness.b.txt | sort -u > /tmp/sniper.hostnames.txt
+				cat /tmp/sniper.hostnames.txt >> /tmp/sniper.eyewitness.b.txt
+			fi
+			echo "(OK) - Found $IPTARGETS IP web targets + $(cat /tmp/sniper.hostnames.txt 2>/dev/null | wc -l) hostname web targets for eyewitness/gowitness"
+			rm -f /tmp/sniper.msfnames.txt /tmp/sniper.names.txt /tmp/sniper.hostnames.txt
 			chmod o+w .
 	  		/usr/bin/sudo -u postgres $EYEWITNESS -f /tmp/sniper.eyewitness.b.txt --no-prompt --max-retries 0 --web --timeout 5 --threads 20 -d eyewitness
 			#Fresh run: eyewitness wipes ./eyewitness itself, so start gowitness fresh too (no duplicate rows, dirb won't redo old 404s)
 			rm -f gowitness.sqlite3
 			rm -rf screenshots
-	  		/usr/bin/sudo -u postgres $GOWITNESS scan file -f /tmp/sniper.eyewitness.b.txt --write-db -D --log-scan-errors
+	  		/usr/bin/sudo -u postgres $GOWITNESS scan file -f /tmp/sniper.eyewitness.b.txt --write-db --log-scan-errors
 			#Remove 400 response code (http/https protocol mismatch)
 			/usr/bin/sudo -u postgres $SQLITE3 gowitness.sqlite3 "DELETE FROM results WHERE response_code = 400;"
 			
@@ -405,8 +430,10 @@ case $yn in
 	  			$DIRB "$base_url" /usr/share/dirb/wordlists/small.txt -o /tmp/dirb.txt  -r
 		  		# Extract found paths
 		  		grep '^+' /tmp/dirb.txt | cut -d " " -f2 > /tmp/dirb.go.txt
-				# Screenshot discovered paths
-				/usr/bin/sudo -u postgres $GOWITNESS scan file -f /tmp/dirb.go.txt --write-db -D --log-scan-errors
+				# Screenshot discovered paths (only if dirb found any)
+				if [ -s /tmp/dirb.go.txt ]; then
+					/usr/bin/sudo -u postgres $GOWITNESS scan file -f /tmp/dirb.go.txt --write-db --log-scan-errors
+				fi
 				#If we have a 404 directory, we don't care about it.
 				/usr/bin/sudo -u postgres $SQLITE3 gowitness.sqlite3 "DELETE FROM results WHERE response_code=404 and url like '${base_url}/%';"
 	  		done
