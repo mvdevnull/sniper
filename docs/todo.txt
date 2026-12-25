@@ -55,8 +55,6 @@ Issue/Bugs
 6)(consider) sniper.py "clear the 21745 results" deletes rows from vulns but leaves their vulns_refs rows behind (orphans/clutter, harmless)
 
 Speed Ideas to consider:
-1) nmap -sV is slowest needs to thread or run mult hosts at a time.   (bc we are breaking down by 1 host and 1 port. we need this b/c timeouts give no information when only 1 port fails) (confirmed db_nmap and nmap -sV same speed)  
-    (there may be a way to do this with bash to multi-thread, but it's messy) (might be better to wait for bash->python changeover)
 
 Coding Neatness to consider:
 1)use functions and classes and get rid of the duplicative coding
