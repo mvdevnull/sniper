@@ -53,8 +53,6 @@ Issue/Bugs
     awk '/<plugin_output>/ && /Following OS Fingerprints/ {f=0} /<\/plugin_output>/{f=1} f' test.nessus > testnew.nessus
     [-] Failed to import /usr/local/src/github/sniper/nessus/new/testnew.nessus: Could not automatically determine file type
 6)(consider) sniper.py "clear the 21745 results" deletes rows from vulns but leaves their vulns_refs rows behind (orphans/clutter, harmless)
-7)(consider) gowitness.sqlite3 is appended to on every fresh Phase 5 run (eyewitness wipes its folder, gowitness does not)
-    -> duplicate rows, and dirb re-scans old 404 urls. option: delete gowitness.sqlite3 (+ ./screenshots) at start of a fresh run, or keep for history
 
 Speed Ideas to consider:
 1) nmap -sV is slowest needs to thread or run mult hosts at a time.   (bc we are breaking down by 1 host and 1 port. we need this b/c timeouts give no information when only 1 port fails) (confirmed db_nmap and nmap -sV same speed)  
