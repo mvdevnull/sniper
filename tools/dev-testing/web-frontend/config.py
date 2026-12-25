@@ -1,4 +1,5 @@
 import os
+import secrets
 import yaml
 
 def get_db_config():
@@ -39,7 +40,9 @@ def get_connection_string():
 
 # Flask configuration
 class Config:
-    SECRET_KEY = os.environ.get('SECRET_KEY', 'sniper-web-frontend-dev-key')
+    #Random key each start unless SECRET_KEY is set - a fixed default key (public in the repo) lets anyone forge a logged-in session cookie.
+    #(restarting the app logs everyone out - that is expected)
+    SECRET_KEY = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
     DEBUG = os.environ.get('FLASK_DEBUG', True)
 
 # Authentication credentials

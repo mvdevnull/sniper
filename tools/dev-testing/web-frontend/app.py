@@ -16,12 +16,17 @@ app = Flask(__name__)
 app.config.from_object(Config)
 
 
+def is_safe_next(target):
+    """Only allow redirects to a local path (/hosts?x=1), never to another site (http://evil, //evil, /\\evil)"""
+    return bool(target) and target.startswith('/') and not target.startswith('//') and '\\' not in target
+
+
 def login_required(f):
     """Decorator to require login for routes"""
     @wraps(f)
     def decorated_function(*args, **kwargs):
         if not session.get('logged_in'):
-            return redirect(url_for('login', next=request.url))
+            return redirect(url_for('login', next=request.full_path))
         return f(*args, **kwargs)
     return decorated_function
 
@@ -37,7 +42,7 @@ def login():
             session['logged_in'] = True
             session['username'] = username
             next_page = request.args.get('next')
-            return redirect(next_page or url_for('index'))
+            return redirect(next_page if is_safe_next(next_page) else url_for('index'))
         else:
             flash('Invalid username or password', 'danger')
 
