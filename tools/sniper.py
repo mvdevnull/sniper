@@ -254,6 +254,24 @@ def db_update(cur):
 	#Cleaning Closed SERVICES (but server still up) 
 	cur.execute("""DELETE FROM services S WHERE S.state in ('closed','filtered') """)
 	conn.commit()
+	#Cleaning stale DUPLICATE services: when nmap -sV renames a service (ex: upnp -> http), msf adds a 2nd row for the same host/port
+	#instead of updating the 1st.  Remove the old blank row ONLY if a row with a real banner exists and nothing references the old row.
+	cur.execute("""DELETE FROM services S WHERE S.info IN ('',' ')
+	AND EXISTS (SELECT 1 FROM services S2 WHERE S2.host_id = S.host_id AND S2.port = S.port AND S2.proto = S.proto
+	            AND S2.id <> S.id AND S2.info NOT IN ('',' '))
+	AND NOT EXISTS (SELECT 1 FROM vulns X WHERE X.service_id = S.id)
+	AND NOT EXISTS (SELECT 1 FROM notes X WHERE X.service_id = S.id)
+	AND NOT EXISTS (SELECT 1 FROM creds X WHERE X.service_id = S.id)
+	AND NOT EXISTS (SELECT 1 FROM loots X WHERE X.service_id = S.id)
+	AND NOT EXISTS (SELECT 1 FROM web_sites X WHERE X.service_id = S.id)
+	AND NOT EXISTS (SELECT 1 FROM exploit_attempts X WHERE X.service_id = S.id)
+	AND NOT EXISTS (SELECT 1 FROM exploited_hosts X WHERE X.service_id = S.id)
+	AND NOT EXISTS (SELECT 1 FROM task_services X WHERE X.service_id = S.id)
+	AND NOT EXISTS (SELECT 1 FROM metasploit_credential_logins X WHERE X.service_id = S.id)
+	AND NOT EXISTS (SELECT 1 FROM metasploit_credential_origin_services X WHERE X.service_id = S.id)""")
+	if cur.rowcount > 0:
+		print(f"Removed {cur.rowcount} stale duplicate service rows (old blank row replaced by -sV banner row)")
+	conn.commit()
 	#Marking alive hosts
 	cur.execute("""UPDATE hosts SET comments = 'DISCOVERY-Updated-by-sniper.py' """)
 	#At this point, we have all known hosts in the DB
