@@ -18,6 +18,8 @@ echo '/_______  /___|  /__|   __/ \___  >__|   '
 echo '        \/     \/   |__|        \/       '
 
 CWD="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+#Always work from the sniper folder (relative paths like ./nmap, ./eyewitness depend on it)
+cd "$CWD" || exit 1
 
 show_help() {
         echo "Usage: $0 [OPTION]"
@@ -235,12 +237,14 @@ else
 	TODOHOSTSCOMMA=$(echo "$TODOHOSTSCOMMA" | sed '$s/.$//')
 	TODOHOSTSCOMMA=$(echo "$TODOHOSTSCOMMA" | sed 's/,/, /g')
 	read -p "(?) Do you want nmap to perform a nmap --top-ports=### scan ?(y/N)" yn	
- 	read -p "(?) How many tcp ports to scan (1-65535) (default=200) ?(###/200)" numports
-	if [ -z "$numports" ] ; then
- 		numports=200
-   	else
-    		echo "Number of Ports chosen="$numports
-	fi
+	case $yn in
+		[Yy]* ) read -p "(?) How many tcp ports to scan (1-65535) (default=200) ?(###/200)" numports
+			if [ -z "$numports" ] ; then
+				numports=200
+			else
+				echo "Number of Ports chosen="$numports
+			fi;;
+	esac
         case $yn in
 		[Yy]* ) echo "(OK) - Starting Nmap top "$numports" Port Scan ...";
 		#Adjustable way to increase timeouts to a function of "$numports".  (X/10)+50
@@ -278,7 +282,7 @@ else
 			echo -n "(Optional) Specify the Windows username?";
 			read user;
 			echo -n "(Optional) Specify the Windows password?";
-			read pass;
+			read -s pass; echo;
             run_msf_commands \
 				"use auxiliary/scanner/smb/smb_version" \
 				"services -p 445 -R" \

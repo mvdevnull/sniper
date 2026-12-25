@@ -10,6 +10,9 @@ import re
 import csv
 import requests
 
+#Always work from the sniper folder (conf/*.csv and ./eyewitness are relative paths)
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
 dbpass = os.popen("cat /usr/share/metasploit-framework/config/database.yml | grep -m1 password | cut -d \":\" -f 2 | awk '{ gsub (\" \", \"\", $0); print}'").read()
 constring = "dbname='msf' user='msf' host='localhost' port='5432' password='"+str(dbpass)+"'"
 constring = constring.replace('\n', '')
@@ -17,8 +20,9 @@ constring = constring.replace('\n', '')
 #CONNECT TO PostgreSQL DB
 try:
     conn = psycopg2.connect(constring)
-except:
-    print ("Error: Unable to connect to the database")
+except Exception as e:
+    print ("Error: Unable to connect to the database -", e)
+    sys.exit(1)
 
 #PREPARE for SQL commands
 cur = conn.cursor()
@@ -525,7 +529,7 @@ nss_report(77823,'GAPING HOLE (SERVER SIDE) SHELLSHOCK - msf> search shellshock'
 #HERE WE NEED FUNCTION for multiple NSS plugin IDS..
 
 #/* MS08-067 suspected false positive w/ NSS-34477 */
-cur.execute("""Select DISTINCT H.address, H.name, concat('MS08-067'), concat('?'), H.os_name from hosts H, vulns V, services S 
+cur.execute("""Select DISTINCT H.address, H.name, concat('MS08-067'), concat('?'), H.os_name from hosts H, vulns V 
 WHERE V.id in
 (Select vuln_id from vulns_refs where ref_id IN (Select id from refs where name = 'NSS-34476' or name = 'NSS-34821' or name = 'NSS-34477'))
 AND V.host_id = H.id;
@@ -539,7 +543,7 @@ for row in rows:
 	print( "\t", row[0], "\t", row[1], "\t", row[4]," (",row[2],"/",row[3],")")
 ###############
 #/* MS06-040 suspected false positive w/ NSS-22194 */
-cur.execute("""Select DISTINCT H.address, H.name, concat('MS06-040'), concat('?'), H.os_name from hosts H, vulns V, services S
+cur.execute("""Select DISTINCT H.address, H.name, concat('MS06-040'), concat('?'), H.os_name from hosts H, vulns V
 WHERE V.id in
 (Select vuln_id from vulns_refs where ref_id IN (Select id from refs where name = 'NSS-22182' or name = 'NSS-22194'))
 AND V.host_id = H.id;
@@ -553,7 +557,7 @@ for row in rows:
 	print( "\t", row[0], "\t", row[1], "\t", row[4]," (",row[2],"/",row[3],")")
 ################
 #/* MS03-026 suspected false positive w/ NSS-11808 */
-cur.execute("""Select DISTINCT H.address, H.name, concat('MS03-026'), concat('?'), H.os_name from hosts H, vulns V, services S
+cur.execute("""Select DISTINCT H.address, H.name, concat('MS03-026'), concat('?'), H.os_name from hosts H, vulns V
 WHERE V.id in
 (Select vuln_id from vulns_refs where ref_id IN (Select id from refs where name = 'NSS-11790' or name = 'NSS-11808'))
 AND V.host_id = H.id;
@@ -567,7 +571,7 @@ for row in rows:
 	print( "\t", row[0], "\t", row[1], "\t", row[4]," (",row[2],"/",row[3],")")
 ################
 #/* Embedded Windows PDF exploit */
-cur.execute("""Select DISTINCT H.address, H.name, concat('Adobe-'), concat('PDF'), H.os_name from hosts H, vulns V, services S
+cur.execute("""Select DISTINCT H.address, H.name, concat('Adobe-'), concat('PDF'), H.os_name from hosts H, vulns V
 WHERE V.id in
 (Select vuln_id from vulns_refs where ref_id IN (Select id from refs where name = 'NSS-47164' or name = 'NSS-47165' or name = 'NSS-48374' or name = 'NSS-48375'))
 AND V.host_id = H.id;
@@ -581,7 +585,7 @@ for row in rows:
 	print("\t", row[0], "\t", row[1], "\t", row[4]," (",row[2],"/",row[3],")")
 ################
 #/* Java Atomic Reference (probably Windows) */
-cur.execute("""Select DISTINCT H.address, H.name, concat('Java-Atomic'), concat('Windows'), H.os_name from hosts H, vulns V, services S
+cur.execute("""Select DISTINCT H.address, H.name, concat('Java-Atomic'), concat('Windows'), H.os_name from hosts H, vulns V
 WHERE V.id in
 (Select vuln_id from vulns_refs where ref_id IN (Select id from refs where name = 'NSS-57959' or name = 'NSS-64847' or name = 'NSS-66806'))
 AND V.host_id = H.id;
@@ -595,7 +599,7 @@ for row in rows:
 	print( "\t", row[0], "\t", row[1], "\t", row[4]," (",row[2],"/",row[3],")")
 ################
 #/* Java Atomic Reference (*NIX) */
-cur.execute("""Select DISTINCT H.address, H.name, concat('Java-Atomic'), concat('UNIX'), H.os_name from hosts H, vulns V, services S
+cur.execute("""Select DISTINCT H.address, H.name, concat('Java-Atomic'), concat('UNIX'), H.os_name from hosts H, vulns V
 WHERE V.id in
 (Select vuln_id from vulns_refs where ref_id IN (Select id from refs where name = 'NSS-57956' or name = 'NSS-57961' or name = 'NSS-57991' or name = 'NSS-58084' or name = 'NSS-58130' or name = 'NSS-58148' or name = 'NSS-58179' or name = 'NSS-58605' or name = 'NSS-58606' or name = 'NSS-58840' or name = 'NSS-58866' or name = 'NSS-64164' or name = 'NSS-68459' or name = 'NSS-68487'))
 AND V.host_id = H.id;
@@ -609,7 +613,7 @@ for row in rows:
 	print("\t", row[0], "\t", row[1], "\t", row[4]," (",row[2],"/",row[3],")")
 ################
 #/* MS05-039 potential false positive 19408*/
-cur.execute("""Select DISTINCT H.address, H.name, concat('MS05-039'), concat('?'), H.os_name from hosts H, vulns V, services S
+cur.execute("""Select DISTINCT H.address, H.name, concat('MS05-039'), concat('?'), H.os_name from hosts H, vulns V
 WHERE V.id in
 (Select vuln_id from vulns_refs where ref_id IN (Select id from refs where name = 'NSS-19402' or name = 'NSS-19408'))
 AND V.host_id = H.id;
