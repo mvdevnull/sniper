@@ -323,35 +323,30 @@ else
         case $yn in
                 [Yy]* ) echo "============Nmap Version (-sV) Scan ==========";
                         echo "(OK) - Starting Nmap Version Scan...";
-                        # Begin Outer Loop
-                        for i in $ALLSVHOSTS
-                        do
-                                DBNMAP=`echo `$(/usr/bin/sudo -u postgres psql -d $DB -c """SELECT DISTINCT S.port from hosts H, services S where H.address = '$i' and S.proto = 'tcp' and S.info = '' and H.id in (Select host_id from services where info = '')  AND S.host_id = H.id""" | grep -v row | grep -v port | grep -v """-""" )
-                                DBNMAPCOMMA=''
-                                HOSTID=''
-								/bin/cp $CONF/msf_default.rc $CONF/msf.rc
-                                #Begin Inner Loop
-                                        for a in $DBNMAP
-                                        do
-                                            DBNMAPCOMMA=`echo $DBNMAPCOMMA$a\,`
-											echo "db_nmap -sV -Pn -n -T5 --disable-arp-ping --max-rtt-timeout 300ms --version-intensity 6 --host-timeout 11s --script-timeout 10s $i -p $a " >> $CONF/msf.rc
-                                        done
-								echo "quit -y" >> $CONF/msf.rc
-								#We don't scan all ports for 1 host, because if 1 port timesout, no ports are recorded!!  So, we loop scans 1 port per host above
-								DBNMAPCOMMA=$(echo "$DBNMAPCOMMA" | sed '$s/.$//')
-                                #/bin/cp $CONF/msf_default.rc $CONF/msf.rc
-                                #echo "db_nmap -sV -Pn -v -n -T5 --disable-arp-ping --max-rtt-timeout 300ms --version-intensity 6 --host-timeout 30s --script-timeout 10s $i -p $DBNMAPCOMMA " >> $CONF/msf.rc
-                                #echo "quit -y" >> $CONF/msf.rc
-                                $MSFBIN -r $CONF/msf.rc
-                                #Now that -sV is done, we may have some blank responses.. we find those and change blank to " " space so we don't rescan later on
-                                HOSTID=`echo `$(/usr/bin/sudo -u postgres psql -d $DB -c """select id from hosts where address = '$i'""" | grep -v row | grep -v id | grep -v """-""" )
-								sVdone=`echo `$(/usr/bin/sudo -u postgres psql -d $DB -c """SELECT count(*) from services where proto = 'tcp' and info = ' '"""  | grep -v row | grep -v count | grep -v """-""" )
-								sVtodo=`echo `$(/usr/bin/sudo -u postgres psql -d $DB -c """SELECT count(*) from services where proto = 'tcp' and info = ''"""  | grep -v row | grep -v count | grep -v """-""" )
-								sVcomplete=`echo `$(python -c "print(round($sVdone / ($sVdone + $sVtodo)*100,2) )" )
-                                echo "(OK) - Version -SV Scan - "$sVcomplete"% complete."
-				echo "(OK) - the following number of blank service banners will not be scanned again. "
-                                /usr/bin/sudo -u postgres psql -d $DB -c """UPDATE services set info = ' ' where info = '' and host_id = $HOSTID and port in ($DBNMAPCOMMA)"""
+                        #Grouped by PORT: one db_nmap per port, listing every host that still needs that port.
+                        #Still only 1 port per host per scan (so a --host-timeout only loses that 1 host:port, not the whole host),
+                        #nmap scans all the hosts in parallel, and msfconsole only starts once for the whole phase.
+                        SVDIR=$(mktemp -d /tmp/sniper-sv.XXXXXX)
+                        /usr/bin/sudo -u postgres psql -d $DB -At -F ' ' -c "SELECT DISTINCT H.address, S.port FROM hosts H, services S WHERE S.proto = 'tcp' AND S.info = '' AND S.host_id = H.id" > $SVDIR/todo.txt
+                        SVPORTS=$(cut -d ' ' -f2 $SVDIR/todo.txt | sort -nu)
+                        SVTOTAL=$(echo $SVPORTS | wc -w)
+                        echo "(OK) - $(wc -l < $SVDIR/todo.txt) host:port pairs to scan across $SVTOTAL distinct ports"
+                        /bin/cp $CONF/msf_default.rc $CONF/msf.rc
+                        n=0
+                        for p in $SVPORTS; do
+                                n=$((n+1))
+                                awk -v p="$p" '$2 == p {print $1}' $SVDIR/todo.txt > $SVDIR/port_$p.txt
+                                echo "db_nmap -sV -Pn -n -T5 --disable-arp-ping --max-rtt-timeout 300ms --version-intensity 6 --host-timeout 11s --script-timeout 10s -iL $SVDIR/port_$p.txt -p $p" >> $CONF/msf.rc
+                                #msfconsole passes unknown commands (echo) to the shell - progress line
+                                echo "echo OK - Version -sV Scan - port $p done - $n of $SVTOTAL ports" >> $CONF/msf.rc
                         done
+                        echo "quit -y" >> $CONF/msf.rc
+                        $MSFBIN -r $CONF/msf.rc
+                        rm -rf $SVDIR
+                        #Every blank tcp port was just tried. Any still blank get ' ' (space) so we don't rescan them later on
+                        #(if you Ctrl-C mid-scan this never runs: banners found are kept, blanks just get tried again next time)
+                        echo "(OK) - the following number of blank service banners will not be scanned again. "
+                        /usr/bin/sudo -u postgres psql -d $DB -c "UPDATE services SET info = ' ' WHERE info = '' AND proto = 'tcp'"
 
                 /usr/bin/python3 $CWD/tools/sniper.py db_update
                 echo "(OK) - Nmap Version Scan Complete...";;
@@ -390,6 +385,9 @@ case $yn in
 			echo "(OK) - Found $(wc -l < /tmp/sniper.eyewitness.b.txt) web targets for eyewitness/gowitness"
 			chmod o+w .
 	  		/usr/bin/sudo -u postgres $EYEWITNESS -f /tmp/sniper.eyewitness.b.txt --no-prompt --max-retries 0 --web --timeout 5 --threads 20 -d eyewitness
+			#Fresh run: eyewitness wipes ./eyewitness itself, so start gowitness fresh too (no duplicate rows, dirb won't redo old 404s)
+			rm -f gowitness.sqlite3
+			rm -rf screenshots
 	  		/usr/bin/sudo -u postgres $GOWITNESS scan file -f /tmp/sniper.eyewitness.b.txt --write-db -D --log-scan-errors
 			#Remove 400 response code (http/https protocol mismatch)
 			/usr/bin/sudo -u postgres $SQLITE3 gowitness.sqlite3 "DELETE FROM results WHERE response_code = 400;"
